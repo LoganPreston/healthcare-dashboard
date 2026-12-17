@@ -1,7 +1,7 @@
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { apiFetch } from './client'
-import type { Page, Patient, PatientListParams } from './types'
+import type { Page, Patient, PatientDetails, PatientListParams } from './types'
 
 /**
  * Query keys for patient data, built from one prefix. Invalidating
@@ -50,6 +50,48 @@ export function usePatient(id: string) {
         if (match) return match
       }
       return undefined
+    },
+  })
+}
+
+export function useCreatePatient() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (patient: PatientDetails) =>
+      apiFetch<Patient>('/patients', { method: 'POST', body: JSON.stringify(patient) }),
+    onSuccess: async (created) => {
+      queryClient.setQueryData(patientKeys.detail(created.id), created)
+      // Lists and dashboard counts now include the new patient.
+      await queryClient.invalidateQueries({ queryKey: patientKeys.lists() })
+    },
+  })
+}
+
+export function useUpdatePatient(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (patient: PatientDetails) =>
+      apiFetch<Patient>(`/patients/${id}`, { method: 'PUT', body: JSON.stringify(patient) }),
+    onSuccess: async (updated) => {
+      // The response is the saved patient, so the detail page can use it without refetching.
+      queryClient.setQueryData(patientKeys.detail(id), updated)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: patientKeys.lists() }),
+        // The summary repeats profile details, like status and allergies.
+        queryClient.invalidateQueries({ queryKey: [...patientKeys.detail(id), 'summary'] }),
+      ])
+    },
+  })
+}
+
+export function useDeletePatient(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiFetch<void>(`/patients/${id}`, { method: 'DELETE' }),
+    onSuccess: async () => {
+      // Drop the patient, its notes, and its summary from the cache, then refresh lists.
+      queryClient.removeQueries({ queryKey: patientKeys.detail(id) })
+      await queryClient.invalidateQueries({ queryKey: patientKeys.lists() })
     },
   })
 }

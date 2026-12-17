@@ -16,7 +16,8 @@ export function showApiErrors<T extends FieldValues>(
   for (const field of fields) {
     const message = fieldErrors[field]
     if (message) {
-      setError(field, { type: 'server', message })
+      // Move focus to the first field with an error, as client-side validation does.
+      setError(field, { type: 'server', message }, { shouldFocus: !matched })
       matched = true
     }
   }

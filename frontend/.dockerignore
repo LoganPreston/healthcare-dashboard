@@ -1,0 +1,9 @@
+# The image runs npm ci and npm run build itself, so leave local output out.
+node_modules
+dist
+dist-ssr
+*.local
+.env
+.env.*
+*.log
+.DS_Store
