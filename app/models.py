@@ -4,6 +4,7 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator
+from pydantic_core import PydanticCustomError
 
 BloodType = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
 PatientStatus = Literal["active", "inactive", "discharged"]
@@ -92,10 +93,15 @@ class PatientDetails(BaseModel):
         if value is None:
             return None
         if re.search(r"[^\d\s().+-]", value):
-            raise ValueError("Phone number can only contain digits, spaces, and ( ) . - +")
+            raise PydanticCustomError(
+                "phone_invalid_characters",
+                "Phone number can only contain digits, spaces, and ( ) . - +",
+            )
         match = US_PHONE_DIGITS.match(re.sub(r"\D", "", value))
         if not match:
-            raise ValueError("Enter a 10-digit US phone number, like (555) 555-0100")
+            raise PydanticCustomError(
+                "phone_invalid", "Enter a 10-digit US phone number, like (555) 555-0100"
+            )
         return "+1" + "".join(match.groups())
 
     @field_validator("date_of_birth")
@@ -103,16 +109,20 @@ class PatientDetails(BaseModel):
     def date_of_birth_is_plausible(cls, value: date) -> date:
         today = date.today()
         if value > today:
-            raise ValueError("Date of birth can't be in the future")
+            raise PydanticCustomError("date_in_future", "Date of birth can't be in the future")
         if years_between(value, today) > MAX_AGE_YEARS:
-            raise ValueError(f"Date of birth can't be more than {MAX_AGE_YEARS} years ago")
+            raise PydanticCustomError(
+                "date_too_old",
+                "Date of birth can't be more than {max_years} years ago",
+                {"max_years": MAX_AGE_YEARS},
+            )
         return value
 
     @field_validator("last_visit_date")
     @classmethod
     def last_visit_not_in_future(cls, value: date | None) -> date | None:
         if value is not None and value > date.today():
-            raise ValueError("Last visit date can't be in the future")
+            raise PydanticCustomError("date_in_future", "Last visit date can't be in the future")
         return value
 
     @field_validator("conditions")
@@ -136,7 +146,11 @@ class PatientDetails(BaseModel):
         for allergy in allergies:
             key = allergy.allergen.lower()
             if key in seen:
-                raise ValueError(f"{allergy.allergen} is listed more than once")
+                raise PydanticCustomError(
+                    "duplicate_allergen",
+                    "{allergen} is listed more than once",
+                    {"allergen": allergy.allergen},
+                )
             seen.add(key)
         return allergies
 
@@ -144,7 +158,7 @@ class PatientDetails(BaseModel):
     @classmethod
     def reviewed_not_in_future(cls, value: datetime | None) -> datetime | None:
         if value is not None and value > datetime.now(value.tzinfo):
-            raise ValueError("Allergy review date can't be in the future")
+            raise PydanticCustomError("date_in_future", "Allergy review date can't be in the future")
         return value
 
 
