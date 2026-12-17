@@ -66,6 +66,14 @@ def get_patient(db: DbConnection, patient_id: UUID) -> Patient | None:
     return Patient.model_validate(row) if row else None
 
 
+def patient_exists(db: DbConnection, patient_id: UUID) -> bool:
+    """Check for a patient by primary key, without loading the record."""
+    row = db.execute(
+        "SELECT EXISTS (SELECT 1 FROM patients WHERE id = %s) AS found", (patient_id,)
+    ).fetchone()
+    return bool(row and row["found"])
+
+
 def _escape_like(term: str) -> str:
     """Make % and _ in user input match literally, instead of acting as LIKE wildcards."""
     return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
