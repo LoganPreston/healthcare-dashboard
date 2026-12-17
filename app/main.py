@@ -22,6 +22,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(lifespan=lifespan)
 
-@app.get("/")
+@app.get("/health")
 def read_root():
-    return {"status": "healthy"}
+    return {"status": "ok"}
