@@ -1,11 +1,14 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, status
 
 from app.db import Db
+from app.queries import notes as note_queries
 from app.queries import patients as patient_queries
 from app.queries.patients import PatientSort
 from app.models import Patient, PatientDetails, PatientPage, PatientStatus, PatientSummary
+from app.summary import SUMMARY_NOTE_LIMIT, build_summary
 
 router = APIRouter(prefix="/patients", tags=["patients"])
 
@@ -49,5 +52,9 @@ def delete_patient(patient_id: UUID, db: Db) -> None:
 
 @router.get("/{patient_id}/summary")
 def get_patient_summary(patient_id: UUID, db: Db) -> PatientSummary:
-    # TODO: load the patient, allergies, and notes; 404 if the patient doesn't exist.
-    return None
+    patient = patient_queries.get_patient(db, patient_id)
+    if patient is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Patient not found")
+    # Only the newest notes appear in the narrative; the page's total gives the full count.
+    notes = note_queries.list_notes(db, patient_id, page=1, page_size=SUMMARY_NOTE_LIMIT)
+    return build_summary(patient, notes.items, notes.total, datetime.now(UTC))
