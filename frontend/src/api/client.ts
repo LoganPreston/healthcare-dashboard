@@ -45,7 +45,9 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       ...init,
       headers: { 'Content-Type': 'application/json', ...init?.headers },
     })
-  } catch {
+  } catch (error) {
+    // A cancelled request isn't a network failure. Let it through for TanStack Query to ignore.
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
     throw new NetworkError()
   }
 

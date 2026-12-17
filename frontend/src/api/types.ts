@@ -16,8 +16,17 @@ export type AllergyCriticality = 'low' | 'high' | 'unable_to_assess'
 export type ReactionSeverity = 'mild' | 'moderate' | 'severe'
 
 /** Sort keys for GET /patients. A leading '-' sorts descending. */
-export type PatientSort =
-  'name' | '-name' | 'age' | '-age' | 'last_visit' | '-last_visit' | 'status' | '-status'
+export const PATIENT_SORTS = [
+  'name',
+  '-name',
+  'age',
+  '-age',
+  'last_visit',
+  '-last_visit',
+  'status',
+  '-status',
+] as const
+export type PatientSort = (typeof PATIENT_SORTS)[number]
 
 export type AllergyReaction = {
   description: string
