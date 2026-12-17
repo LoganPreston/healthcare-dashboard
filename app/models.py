@@ -1,9 +1,9 @@
 import re
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator
 from pydantic_core import PydanticCustomError
 
 BloodType = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
@@ -185,3 +185,62 @@ class PatientPage(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+# Allows for clock differences between the client and server when checking "not in the future".
+CLOCK_SKEW = timedelta(minutes=5)
+MAX_NOTE_LENGTH = 10_000
+
+
+class PatientNoteDetails(BaseModel):
+    """Request body for POST /patients/{patient_id}/notes."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    # When the observation happened, which can be earlier than when it was typed in.
+    # AwareDatetime requires a timezone, like 2026-12-16T14:30:00Z, so times are never ambiguous.
+    recorded_at: AwareDatetime
+    text: str = Field(min_length=1, max_length=MAX_NOTE_LENGTH)
+
+    @field_validator("recorded_at")
+    @classmethod
+    def recorded_not_in_future(cls, value: datetime) -> datetime:
+        if value > datetime.now(UTC) + CLOCK_SKEW:
+            raise PydanticCustomError("date_in_future", "Note time can't be in the future")
+        return value
+
+
+class PatientNote(PatientNoteDetails):
+    """Response model: one note, plus what the server owns."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    patient_id: UUID
+    created_at: datetime
+
+
+class PatientNotePage(BaseModel):
+    """One page of results from GET /patients/{patient_id}/notes, newest first."""
+
+    items: list[PatientNote]
+    total: int
+    page: int
+    page_size: int
+
+
+class PatientSummary(BaseModel):
+    """Response model for GET /patients/{patient_id}/summary."""
+
+    patient_id: UUID
+    name: str
+    age: int
+    blood_type: BloodType | None
+    conditions: list[str]
+    allergies: list[AllergyDetails]
+    # None means allergies were never reviewed, which the summary calls out.
+    allergies_reviewed_at: datetime | None
+    # Readable narrative built from the profile and notes.
+    summary: str
+    note_count: int
+    generated_at: datetime

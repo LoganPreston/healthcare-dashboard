@@ -2,7 +2,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.models import Patient, PatientDetails, PatientPage, PatientStatus
+from app.db import Db
+from app.models import Patient, PatientDetails, PatientPage, PatientStatus, PatientSummary
 
 router = APIRouter(prefix="/patients", tags=["patients"])
 
@@ -36,4 +37,9 @@ def update_patient(patient_id: UUID, patient: PatientDetails) -> Patient:
 @router.delete("/{patient_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_patient(patient_id: UUID) -> None:
     # TODO
+    return None
+
+@router.get("/{patient_id}/summary")
+def get_patient_summary(patient_id: UUID, db: Db) -> PatientSummary:
+    # TODO: load the patient, allergies, and notes; 404 if the patient doesn't exist.
     return None

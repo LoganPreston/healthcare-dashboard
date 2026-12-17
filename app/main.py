@@ -6,7 +6,7 @@ from fastapi import FastAPI
 
 from app.config import get_settings
 from app.db import create_pool
-from app.routers import patients
+from app.routers import notes, patients
 from app.seed import seed_if_empty
 
 logger = logging.getLogger(__name__)
@@ -30,6 +30,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(patients.router)
+app.include_router(notes.router)
 
 @app.get("/health")
 def read_root():
