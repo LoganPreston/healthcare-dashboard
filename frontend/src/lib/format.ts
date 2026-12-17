@@ -19,6 +19,19 @@ export function formatDate(isoDate: string): string {
   return dateFormat.format(new Date(year ?? 0, (month ?? 1) - 1, day ?? 1))
 }
 
+const dateTimeFormat = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+})
+
+/** Formats a timestamp like '2026-12-05T20:41:00Z' in the viewer's time zone. */
+export function formatDateTime(isoDateTime: string): string {
+  return dateTimeFormat.format(new Date(isoDateTime))
+}
+
 /** Formats a stored E.164 US number like '+18005550100' as '(800) 555-0100'. */
 export function formatPhone(e164: string): string {
   const match = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(e164)
@@ -28,6 +41,13 @@ export function formatPhone(e164: string): string {
 /** 'Barnes, Michelle', the order clinical lists sort by. */
 export function sortableName(patient: Pick<Patient, 'first_name' | 'last_name'>): string {
   return `${patient.last_name}, ${patient.first_name}`
+}
+
+/** 'Michelle Meredith Barnes', for headings. */
+export function fullName(
+  patient: Pick<Patient, 'first_name' | 'middle_name' | 'last_name'>,
+): string {
+  return [patient.first_name, patient.middle_name, patient.last_name].filter(Boolean).join(' ')
 }
 
 export const STATUS_LABELS: Record<PatientStatus, string> = {

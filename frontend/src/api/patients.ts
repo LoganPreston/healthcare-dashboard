@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { apiFetch } from './client'
 import type { Page, Patient, PatientListParams } from './types'
@@ -31,5 +31,25 @@ export function usePatients(params: PatientListParams) {
       apiFetch<Page<Patient>>(`/patients${toQueryString(params)}`, { signal }),
     // Keep showing the current page while the next one loads, instead of flashing a spinner.
     placeholderData: keepPreviousData,
+  })
+}
+
+export function usePatient(id: string) {
+  const queryClient = useQueryClient()
+  // Explicit type: otherwise TypeScript infers the data type from placeholderData below.
+  return useQuery<Patient>({
+    queryKey: patientKeys.detail(id),
+    queryFn: ({ signal }) => apiFetch<Patient>(`/patients/${id}`, { signal }),
+    // List pages already hold full patient records. If this patient is in one, show it
+    // immediately while the fresh copy loads, so opening a patient from the list is instant.
+    placeholderData: () => {
+      for (const [, page] of queryClient.getQueriesData<Page<Patient>>({
+        queryKey: patientKeys.lists(),
+      })) {
+        const match = page?.items.find((patient) => patient.id === id)
+        if (match) return match
+      }
+      return undefined
+    },
   })
 }
