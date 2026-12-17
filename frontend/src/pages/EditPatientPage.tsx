@@ -56,6 +56,7 @@ export function EditPatientPage() {
         defaultValues={toFormValues(patient)}
         submitLabel="Save changes"
         cancelTo={`/patients/${id}`}
+        allergiesReviewedAt={patient.allergies_reviewed_at}
         isSubmitting={updatePatient.isPending}
         onSubmit={(values, setError) =>
           updatePatient.mutate(toPatientDetails(values, patient), {

@@ -21,23 +21,24 @@ type AllergyListProps = Pick<Patient, 'allergies' | 'allergies_reviewed_at'>
 /**
  * Shows allergies with their reactions. Distinguishes "never reviewed" from "reviewed,
  * no known allergies", since an empty list alone can't tell a clinician which it is.
+ * Allergies entered without a review still show, under a warning.
  */
 export function AllergyList({ allergies, allergies_reviewed_at: reviewedAt }: AllergyListProps) {
-  if (reviewedAt === null) {
-    return (
+  // Never reviewed: warn, but still list any allergies someone has entered.
+  const reviewed =
+    reviewedAt === null ? (
       <p className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
         <TriangleAlertIcon className="size-4 shrink-0" aria-hidden />
-        Allergies haven't been reviewed.
+        Allergies haven't been reviewed with the patient.
       </p>
+    ) : (
+      <p className="text-muted-foreground text-xs">Reviewed {formatDateTime(reviewedAt)}</p>
     )
-  }
-
-  const reviewed = (
-    <p className="text-muted-foreground text-xs">Reviewed {formatDateTime(reviewedAt)}</p>
-  )
 
   if (allergies.length === 0) {
-    return (
+    return reviewedAt === null ? (
+      reviewed
+    ) : (
       <div className="space-y-1">
         <p className="text-sm font-medium">No known allergies</p>
         {reviewed}

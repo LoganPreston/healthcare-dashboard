@@ -1,6 +1,12 @@
 import { z } from 'zod'
 
-import { BLOOD_TYPES, PATIENT_STATUSES, type Patient, type PatientDetails } from '@/api/types'
+import {
+  BLOOD_TYPES,
+  PATIENT_STATUSES,
+  type Allergy,
+  type Patient,
+  type PatientDetails,
+} from '@/api/types'
 import { formatPhone } from '@/lib/format'
 
 /**
@@ -66,14 +72,85 @@ export const patientFormSchema = z.object({
     .string()
     .refine((value) => value === '' || value <= todayIso(), "Last visit can't be in the future"),
   conditions: z.array(z.string()),
+
+  allergies: z
+    .array(
+      z.object({
+        allergen: z
+          .string()
+          .trim()
+          .min(1, 'Enter the allergen')
+          .max(200, 'Use 200 characters or fewer'),
+        criticality: z.enum(['', 'low', 'high', 'unable_to_assess']),
+        // Not shown. Carries an existing allergy's date through the save; '' for new ones.
+        recorded_at: z.string(),
+        reactions: z.array(
+          z.object({
+            description: z
+              .string()
+              .trim()
+              .min(1, 'Describe the reaction')
+              .max(200, 'Use 200 characters or fewer'),
+            severity: z.enum(['', 'mild', 'moderate', 'severe']),
+          }),
+        ),
+      }),
+    )
+    .superRefine((allergies, ctx) => {
+      // Same rule as the server, but the message goes on the repeated allergen itself.
+      const seen = new Set<string>()
+      allergies.forEach((allergy, index) => {
+        const key = allergy.allergen.trim().toLowerCase()
+        if (key && seen.has(key)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [index, 'allergen'],
+            message: `${allergy.allergen.trim()} is listed more than once`,
+          })
+        }
+        seen.add(key)
+      })
+    }),
+  /** Checked: save now as the allergy review date. Unchecked: keep the existing date. */
+  mark_allergies_reviewed: z.boolean(),
 })
 
 export type PatientFormValues = z.infer<typeof patientFormSchema>
+
+export type AllergyFormValues = PatientFormValues['allergies'][number]
 
 /** Every field the server might report an error on, for showApiErrors. */
 export const PATIENT_FORM_FIELDS = Object.keys(
   patientFormSchema.shape,
 ) as (keyof PatientFormValues)[]
+
+export const emptyAllergy = (): AllergyFormValues => ({
+  allergen: '',
+  criticality: '',
+  recorded_at: '',
+  reactions: [],
+})
+
+const allergyToForm = (allergy: Allergy): AllergyFormValues => ({
+  allergen: allergy.allergen,
+  criticality: allergy.criticality ?? '',
+  recorded_at: allergy.recorded_at ?? '',
+  reactions: allergy.reactions.map((reaction) => ({
+    description: reaction.description,
+    severity: reaction.severity ?? '',
+  })),
+})
+
+const allergyFromForm = (allergy: AllergyFormValues): Allergy => ({
+  allergen: allergy.allergen,
+  criticality: allergy.criticality === '' ? null : allergy.criticality,
+  // null asks the server to record it now.
+  recorded_at: allergy.recorded_at === '' ? null : allergy.recorded_at,
+  reactions: allergy.reactions.map((reaction) => ({
+    description: reaction.description,
+    severity: reaction.severity === '' ? null : reaction.severity,
+  })),
+})
 
 /** Starting values: blank for a new patient, or the patient's current details for an edit. */
 export function toFormValues(patient?: Patient): PatientFormValues {
@@ -94,14 +171,16 @@ export function toFormValues(patient?: Patient): PatientFormValues {
     blood_type: patient?.blood_type ?? '',
     last_visit_date: patient?.last_visit_date ?? '',
     conditions: patient?.conditions ?? [],
+    allergies: patient?.allergies.map(allergyToForm) ?? [],
+    mark_allergies_reviewed: false,
   }
 }
 
 const orNull = (value: string) => (value === '' ? null : value)
 
 /**
- * Builds the request body. PUT replaces the whole record, so an edit carries the patient's
- * allergies and review date through unchanged until the form can edit them.
+ * Builds the request body. The review date only changes when the box is checked, so editing
+ * a phone number doesn't count as an allergy review.
  */
 export function toPatientDetails(values: PatientFormValues, original?: Patient): PatientDetails {
   return {
@@ -120,7 +199,9 @@ export function toPatientDetails(values: PatientFormValues, original?: Patient):
     blood_type: values.blood_type === '' ? null : values.blood_type,
     last_visit_date: orNull(values.last_visit_date),
     conditions: values.conditions,
-    allergies: original?.allergies ?? [],
-    allergies_reviewed_at: original?.allergies_reviewed_at ?? null,
+    allergies: values.allergies.map(allergyFromForm),
+    allergies_reviewed_at: values.mark_allergies_reviewed
+      ? new Date().toISOString()
+      : (original?.allergies_reviewed_at ?? null),
   }
 }
