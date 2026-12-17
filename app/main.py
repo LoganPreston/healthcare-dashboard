@@ -5,7 +5,9 @@ from fastapi import FastAPI
 
 from app.config import get_settings
 from app.db import create_pool
+from app.routers import patients
 
+app.include_router(patients.router)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
