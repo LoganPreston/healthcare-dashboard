@@ -1,0 +1,13 @@
+# Keep the backend build context to what the Dockerfile copies.
+.git
+.venv
+**/__pycache__
+**/*.pyc
+.env
+.env.*
+
+# The frontend has its own image, built from frontend/.
+frontend
+
+# Postgres mounts these directly; the API image doesn't need them.
+db

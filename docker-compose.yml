@@ -17,5 +17,34 @@ services:
       timeout: 3s
       retries: 10
 
+  api:
+    build: .
+    environment:
+      # Compose sets this over DATABASE_URL in .env: inside the network, Postgres is "db" on 5432,
+      # whatever POSTGRES_PORT publishes on the host.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-healthcare}:${POSTGRES_PASSWORD:-healthcare}@db:5432/${POSTGRES_DB:-healthcare}
+    ports:
+      # Published so you can open the API docs at http://localhost:8000/docs.
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # The slim image has no curl, so use Python's standard library.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      # The first start seeds the database before /health answers.
+      start_period: 30s
+
+  web:
+    build: ./frontend
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   db-data:

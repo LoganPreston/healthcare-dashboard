@@ -283,8 +283,10 @@ def seed_if_empty(conn: DbConnection, count: int = DEFAULT_PATIENT_COUNT) -> int
         fake.seed_instance(RANDOM_SEED)
         rng = random.Random(RANDOM_SEED)
         notes_rng = random.Random(NOTES_RANDOM_SEED)
-        today = date.today()
         now = datetime.now(UTC)
+        # Generate dates up to yesterday in UTC. _datetime_on stamps times as late as 23:59 UTC,
+        # so a timestamp on today's date can land after now and fail validation.
+        today = now.date() - timedelta(days=1)
 
         for index in range(count):
             data, created_at = _fake_patient(fake, rng, index, today)
