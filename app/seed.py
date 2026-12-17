@@ -1,4 +1,4 @@
-"""Seed the database with realistic, repeatable fake patients.
+"""Seed the database with realistic, repeatable fake patients and clinical notes.
 
 Runs on API startup and does nothing if any patients exist. To start fresh:
     docker compose down -v && docker compose up -d db
@@ -9,16 +9,20 @@ contact detail can belong to a real person.
 """
 
 import random
+from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
 
 from faker import Faker
 
 from app.db import DbConnection
-from app.models import PatientDetails
+from app.models import Patient, PatientDetails, PatientNoteDetails
+from app.queries.notes import create_note
 from app.queries.patients import post_patient
 
 DEFAULT_PATIENT_COUNT = 150
 RANDOM_SEED = 42
+# Notes draw from their own generator, so adding or changing notes leaves the patients as they were.
+NOTES_RANDOM_SEED = RANDOM_SEED + 1
 # Arbitrary app-wide ID for the Postgres advisory lock that serializes seeding.
 SEED_LOCK_ID = 7_215_001
 
@@ -157,8 +161,117 @@ def _fake_patient(fake: Faker, rng: random.Random, index: int, today: date) -> t
     return patient, _datetime_on(rng, registered)
 
 
+# How many notes a patient gets. About a third get none, so the dashboard shows both cases.
+NOTE_COUNT_WEIGHTS = {0: 35, 1: 20, 2: 15, 3: 12, 4: 8, 5: 6, 6: 4}
+
+# Note templates. Each takes the random generator and returns the note text. The notes avoid
+# naming drugs from ALLERGEN_REACTIONS, so no note prescribes something the patient is allergic to.
+NoteTemplate = Callable[[random.Random], str]
+
+CONDITION_NOTES: dict[str, list[NoteTemplate]] = {
+    "Hypertension": [
+        lambda r: f"BP {r.randint(128, 158)}/{r.randint(78, 96)}. Increased lisinopril to 20 mg daily. Recheck in 4 weeks.",
+        lambda r: f"BP {r.randint(118, 134)}/{r.randint(72, 84)}, at goal. Continue current regimen.",
+    ],
+    "Type 2 diabetes": [
+        lambda r: f"A1C {r.randint(64, 88) / 10}%. Reviewed diet and activity. Continue metformin.",
+        lambda r: f"Diabetic foot exam normal. A1C {r.randint(60, 72) / 10}%, improved since last check.",
+    ],
+    "Hyperlipidemia": [
+        lambda r: f"Lipid panel: LDL {r.randint(95, 170)} mg/dL. Continue atorvastatin; repeat in 6 months.",
+    ],
+    "Asthma": [
+        lambda r: f"Asthma check. Using rescue inhaler {r.randint(1, 4)} times a week. Reviewed inhaler technique.",
+        lambda r: "Asthma well controlled. No night symptoms. Continue controller inhaler.",
+    ],
+    "COPD": [
+        lambda r: f"Mild dyspnea on exertion. O2 sat {r.randint(91, 96)}% on room air. Continue tiotropium.",
+    ],
+    "Hypothyroidism": [
+        lambda r: f"TSH {r.randint(8, 52) / 10} mIU/L. Continue levothyroxine at current dose.",
+    ],
+    "Major depressive disorder": [
+        lambda r: f"PHQ-9 score {r.randint(4, 16)}. Mood {r.choice(['improving', 'stable'])}. Continue sertraline; follow up in 6 weeks.",
+    ],
+    "Generalized anxiety disorder": [
+        lambda r: f"GAD-7 score {r.randint(4, 14)}. Sleeping better. Continue therapy referral.",
+    ],
+    "Migraine": [
+        lambda r: f"Reports {r.randint(2, 6)} migraines a month. Started sumatriptan for acute episodes. Keep a headache diary.",
+    ],
+    "GERD": [
+        lambda r: "Heartburn improved on omeprazole. Advised avoiding late meals.",
+    ],
+    "Osteoarthritis": [
+        lambda r: f"{r.choice(['Right', 'Left'])} knee pain, worse with stairs. Acetaminophen as needed; referred to physical therapy.",
+    ],
+    "Coronary artery disease": [
+        lambda r: "No chest pain since last visit. Continue statin and metoprolol.",
+    ],
+    "Atrial fibrillation": [
+        lambda r: f"Rate controlled, HR {r.randint(64, 88)}. Continue apixaban. No bleeding reported.",
+    ],
+    "Chronic kidney disease": [
+        lambda r: f"eGFR {r.randint(38, 58)} mL/min, stable. Avoid NSAIDs. Recheck labs in 3 months.",
+    ],
+    "Obesity": [
+        lambda r: f"Weight {r.randint(95, 140)} kg. Discussed nutrition goals; referred to dietitian.",
+    ],
+    "ADHD": [
+        lambda r: "Focus improved on current medication. No appetite or sleep concerns.",
+    ],
+    "Eczema": [
+        lambda r: f"Eczema flare on {r.choice(['forearms', 'hands', 'behind the knees'])}. Moisturize twice daily; topical steroid for flares.",
+    ],
+}
+
+GENERAL_NOTES: list[NoteTemplate] = [
+    lambda r: f"Upper respiratory symptoms for {r.randint(2, 6)} days. Lungs clear. Supportive care; return if fever develops.",
+    lambda r: "Follow-up visit. Feeling well. No medication changes.",
+    lambda r: "Flu vaccine given. No immediate reaction.",
+    lambda r: f"Low back pain after {r.choice(['lifting boxes', 'gardening', 'a long drive'])}. No red flags. Stretching and heat advised.",
+]
+
+
+def _checkup_note(rng: random.Random, patient: Patient) -> str:
+    if patient.age < 18:
+        return "Well-child visit. Growth and development on track. Vaccines up to date."
+    return f"Annual physical. BP {rng.randint(110, 138)}/{rng.randint(70, 88)}. No new complaints. Routine labs ordered."
+
+
+def _fake_notes(rng: random.Random, patient: Patient, registered: date, now: datetime) -> list[dict]:
+    """Build notes for one patient, dated on visits between registration and their last visit."""
+    if patient.last_visit_date is None:
+        return []  # Never seen, so nothing to write up.
+    count = _weighted(rng, NOTE_COUNT_WEIGHTS)
+    span = (patient.last_visit_date - registered).days
+    if count == 0 or span < 0:
+        return []
+
+    # Distinct visit days, always including the last visit, so the newest note matches it.
+    earlier = rng.sample(range(span), min(count - 1, span))
+    days = sorted(registered + timedelta(days=d) for d in earlier) + [patient.last_visit_date]
+
+    notes = []
+    for day in days:
+        roll = rng.random()
+        if patient.conditions and roll < 0.6:
+            text = rng.choice(CONDITION_NOTES[rng.choice(patient.conditions)])(rng)
+        elif roll < 0.8:
+            text = _checkup_note(rng, patient)
+        else:
+            text = rng.choice(GENERAL_NOTES)(rng)
+        # A visit today can get an office-hours time later than now; notes can't be in the future.
+        recorded_at = min(_datetime_on(rng, day), now - timedelta(minutes=1))
+        notes.append({"recorded_at": recorded_at, "text": text})
+    return notes
+
+
 def seed_if_empty(conn: DbConnection, count: int = DEFAULT_PATIENT_COUNT) -> int:
-    """Insert `count` fake patients if the patients table is empty. Returns how many were added."""
+    """Insert `count` fake patients, with notes for some, if the patients table is empty.
+
+    Returns how many patients were added.
+    """
     with conn.transaction():
         # Held until the transaction ends, so two API processes starting at once can't both seed.
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (SEED_LOCK_ID,))
@@ -169,10 +282,14 @@ def seed_if_empty(conn: DbConnection, count: int = DEFAULT_PATIENT_COUNT) -> int
         fake = Faker("en_US")
         fake.seed_instance(RANDOM_SEED)
         rng = random.Random(RANDOM_SEED)
+        notes_rng = random.Random(NOTES_RANDOM_SEED)
         today = date.today()
+        now = datetime.now(UTC)
 
         for index in range(count):
             data, created_at = _fake_patient(fake, rng, index, today)
             # Same validation as the API, so the seed can't hold data the API would reject.
-            post_patient(conn, PatientDetails.model_validate(data), created_at=created_at)
+            patient = post_patient(conn, PatientDetails.model_validate(data), created_at=created_at)
+            for note in _fake_notes(notes_rng, patient, created_at.date(), now):
+                create_note(conn, patient.id, PatientNoteDetails.model_validate(note))
     return count
