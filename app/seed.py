@@ -15,6 +15,7 @@ from faker import Faker
 
 from app.db import DbConnection
 from app.models import PatientDetails
+from app.queries.patients import post_patient
 
 DEFAULT_PATIENT_COUNT = 150
 RANDOM_SEED = 42
@@ -156,44 +157,6 @@ def _fake_patient(fake: Faker, rng: random.Random, index: int, today: date) -> t
     return patient, _datetime_on(rng, registered)
 
 
-def _insert_patient(conn: DbConnection, patient: PatientDetails, created_at: datetime) -> None:
-    row = conn.execute(
-        """
-        INSERT INTO patients (
-            first_name, middle_name, last_name, date_of_birth, email, phone,
-            address_line1, address_line2, city, state, postal_code,
-            blood_type, conditions, status, last_visit_date, allergies_reviewed_at,
-            created_at, updated_at
-        ) VALUES (
-            %(first_name)s, %(middle_name)s, %(last_name)s, %(date_of_birth)s, %(email)s, %(phone)s,
-            %(address_line1)s, %(address_line2)s, %(city)s, %(state)s, %(postal_code)s,
-            %(blood_type)s, %(conditions)s, %(status)s, %(last_visit_date)s, %(allergies_reviewed_at)s,
-            %(created_at)s, %(created_at)s
-        )
-        RETURNING id
-        """,
-        {**patient.model_dump(exclude={"allergies"}), "created_at": created_at},
-    ).fetchone()
-    assert row is not None
-    patient_id = row["id"]
-
-    for allergy in patient.allergies:
-        allergy_row = conn.execute(
-            """
-            INSERT INTO patient_allergies (patient_id, allergen, criticality, recorded_at)
-            VALUES (%s, %s, %s, %s)
-            RETURNING id
-            """,
-            (patient_id, allergy.allergen, allergy.criticality, allergy.recorded_at),
-        ).fetchone()
-        assert allergy_row is not None
-        with conn.cursor() as cur:
-            cur.executemany(
-                "INSERT INTO allergy_reactions (allergy_id, description, severity) VALUES (%s, %s, %s)",
-                [(allergy_row["id"], r.description, r.severity) for r in allergy.reactions],
-            )
-
-
 def seed_if_empty(conn: DbConnection, count: int = DEFAULT_PATIENT_COUNT) -> int:
     """Insert `count` fake patients if the patients table is empty. Returns how many were added."""
     with conn.transaction():
@@ -211,5 +174,5 @@ def seed_if_empty(conn: DbConnection, count: int = DEFAULT_PATIENT_COUNT) -> int
         for index in range(count):
             data, created_at = _fake_patient(fake, rng, index, today)
             # Same validation as the API, so the seed can't hold data the API would reject.
-            _insert_patient(conn, PatientDetails.model_validate(data), created_at)
+            post_patient(conn, PatientDetails.model_validate(data), created_at=created_at)
     return count

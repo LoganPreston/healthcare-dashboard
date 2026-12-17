@@ -24,27 +24,28 @@ def list_patients(
     )
 
 @router.get("/{patient_id}")
-def get_patient(patient_id: UUID) -> Patient:
+def get_patient(patient_id: UUID, db: Db) -> Patient:
     patient = patient_queries.get_patient(db, patient_id)
     if patient is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Patient not found")
     return patient
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def post_patient(patient: PatientDetails) -> Patient:
-    # TODO
-    return None
+def post_patient(patient: PatientDetails, db: Db) -> Patient:
+    return patient_queries.post_patient(db, patient)
 
 # true put, replace whole record; idempotent.
 @router.put("/{patient_id}")
-def update_patient(patient_id: UUID, patient: PatientDetails) -> Patient:
-    # TODO 
-    return None
+def update_patient(patient_id: UUID, patient: PatientDetails, db: Db) -> Patient:
+    updated = patient_queries.update_patient(db, patient_id, patient)
+    if updated is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Patient not found")
+    return updated
 
 @router.delete("/{patient_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_patient(patient_id: UUID) -> None:
-    # TODO
-    return None
+def delete_patient(patient_id: UUID, db: Db) -> None:
+    if not patient_queries.delete_patient(db, patient_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Patient not found")
 
 @router.get("/{patient_id}/summary")
 def get_patient_summary(patient_id: UUID, db: Db) -> PatientSummary:

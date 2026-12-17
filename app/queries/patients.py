@@ -1,12 +1,13 @@
-"""SQL for reading patients. Each function returns Pydantic models, ready to send."""
+"""SQL for reading and writing patients. Each function returns Pydantic models, ready to send."""
 
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
 from psycopg import sql
 
 from app.db import DbConnection
-from app.models import Patient, PatientPage, PatientStatus
+from app.models import Patient, PatientDetails, PatientPage, PatientStatus
 
 # A leading "-" means descending. Each key maps to a fixed ORDER BY clause, so user input
 # never reaches the SQL. The trailing id makes the order stable, so rows with equal values
@@ -116,3 +117,98 @@ def list_patients(
         page=page,
         page_size=page_size,
     )
+
+
+def _insert_allergies(db: DbConnection, patient_id: UUID, patient: PatientDetails) -> None:
+    """Insert a patient's allergies and each allergy's reactions."""
+    for allergy in patient.allergies:
+        # recorded_at is NOT NULL, so an explicit NULL would skip the column default. COALESCE fills it in.
+        allergy_row = db.execute(
+            """
+            INSERT INTO patient_allergies (patient_id, allergen, criticality, recorded_at)
+            VALUES (%s, %s, %s, COALESCE(%s, now()))
+            RETURNING id
+            """,
+            (patient_id, allergy.allergen, allergy.criticality, allergy.recorded_at),
+        ).fetchone()
+        assert allergy_row is not None
+        with db.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO allergy_reactions (allergy_id, description, severity) VALUES (%s, %s, %s)",
+                [(allergy_row["id"], r.description, r.severity) for r in allergy.reactions],
+            )
+
+
+def post_patient(
+    db: DbConnection, patient: PatientDetails, *, created_at: datetime | None = None
+) -> Patient:
+    """Insert a patient and their allergies, then return the stored record.
+
+    created_at defaults to now(). The seed passes a past date so patients look registered over time.
+    The route's connection is one transaction, so a failed allergy insert rolls back the patient too.
+    """
+    row = db.execute(
+        """
+        INSERT INTO patients (
+            first_name, middle_name, last_name, date_of_birth, email, phone,
+            address_line1, address_line2, city, state, postal_code,
+            blood_type, conditions, status, last_visit_date, allergies_reviewed_at,
+            created_at, updated_at
+        ) VALUES (
+            %(first_name)s, %(middle_name)s, %(last_name)s, %(date_of_birth)s, %(email)s, %(phone)s,
+            %(address_line1)s, %(address_line2)s, %(city)s, %(state)s, %(postal_code)s,
+            %(blood_type)s, %(conditions)s, %(status)s, %(last_visit_date)s, %(allergies_reviewed_at)s,
+            COALESCE(%(created_at)s, now()), COALESCE(%(created_at)s, now())
+        )
+        RETURNING id
+        """,
+        {**patient.model_dump(exclude={"allergies"}), "created_at": created_at},
+    ).fetchone()
+    assert row is not None
+    patient_id = row["id"]
+    _insert_allergies(db, patient_id, patient)
+
+    # Read it back through the shared SELECT, so the response matches GET exactly.
+    created = get_patient(db, patient_id)
+    assert created is not None
+    return created
+
+
+def update_patient(db: DbConnection, patient_id: UUID, patient: PatientDetails) -> Patient | None:
+    """Replace every client field of a patient, including the full allergy set.
+
+    Keeps the id and created_at; the trigger sets updated_at. Returns None if no patient has that id.
+    """
+    row = db.execute(
+        """
+        UPDATE patients SET
+            first_name = %(first_name)s, middle_name = %(middle_name)s, last_name = %(last_name)s,
+            date_of_birth = %(date_of_birth)s, email = %(email)s, phone = %(phone)s,
+            address_line1 = %(address_line1)s, address_line2 = %(address_line2)s, city = %(city)s,
+            state = %(state)s, postal_code = %(postal_code)s, blood_type = %(blood_type)s,
+            conditions = %(conditions)s, status = %(status)s, last_visit_date = %(last_visit_date)s,
+            allergies_reviewed_at = %(allergies_reviewed_at)s
+        WHERE id = %(id)s
+        RETURNING id
+        """,
+        {**patient.model_dump(exclude={"allergies"}), "id": patient_id},
+    ).fetchone()
+    if row is None:
+        return None
+
+    # PUT replaces the allergy set. Reactions go with their allergies through ON DELETE CASCADE.
+    db.execute("DELETE FROM patient_allergies WHERE patient_id = %s", (patient_id,))
+    _insert_allergies(db, patient_id, patient)
+
+    updated = get_patient(db, patient_id)
+    assert updated is not None
+    return updated
+
+
+def delete_patient(db: DbConnection, patient_id: UUID) -> bool:
+    """Delete a patient. Allergies and reactions go with it through ON DELETE CASCADE.
+
+    Returns False if no patient has that id, so the route can respond with 404.
+    """
+    cur = db.execute("DELETE FROM patients WHERE id = %s", (patient_id,))
+    return cur.rowcount > 0
