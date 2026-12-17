@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
@@ -6,6 +7,13 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, fie
 
 BloodType = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
 PatientStatus = Literal["active", "inactive", "discharged"]
+# Criticality: how dangerous future exposure might be. Severity: how bad one reaction was.
+AllergyCriticality = Literal["low", "high", "unable_to_assess"]
+ReactionSeverity = Literal["mild", "moderate", "severe"]
+
+# US numbers only for now (North American Numbering Plan): area code and exchange
+# can't start with 0 or 1. Accepts an optional +1 or 1 prefix.
+US_PHONE_DIGITS = re.compile(r"^(?:1)?([2-9]\d{2})([2-9]\d{2})(\d{4})$")
 
 # should handle the majority of people easily.
 MAX_AGE_YEARS = 130
@@ -17,17 +25,41 @@ def years_between(start: date, end: date) -> int:
     return end.year - start.year - before_birthday
 
 
+class AllergyReactionDetails(BaseModel):
+    """One observed reaction to an allergen, like hives or anaphylaxis."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    description: str = Field(min_length=1, max_length=200)
+    severity: ReactionSeverity | None = None
+
+
+class AllergyDetails(BaseModel):
+    """An allergy and its reactions. Nested in the patient; PUT replaces the full set."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, from_attributes=True)
+
+    allergen: str = Field(min_length=1, max_length=200)
+    criticality: AllergyCriticality | None = None
+    # Client-settable so it survives PUT replacing the set. The server fills in now() when omitted.
+    recorded_at: datetime | None = None
+    reactions: list[AllergyReactionDetails] = Field(default_factory=list)
+
+
 class PatientDetails(BaseModel):
-    """Fields a client can set. Shared by input and output models."""
+    """Fields a client can set. The request body for POST and PUT."""
 
     # Trim stray whitespace, so "  " fails min_length instead of passing as a name.
     model_config = ConfigDict(str_strip_whitespace=True)
 
     first_name: str = Field(min_length=1, max_length=100)
+    middle_name: str | None = Field(default=None, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     date_of_birth: date
 
     email: EmailStr | None = None
+    # Stored in E.164 format (+15555550100), which also fits international numbers later.
+    phone: str | None = None
     address_line1: str | None = Field(default=None, max_length=200)
     address_line2: str | None = Field(default=None, max_length=200)
     city: str | None = Field(default=None, max_length=100)
@@ -35,10 +67,36 @@ class PatientDetails(BaseModel):
     postal_code: str | None = Field(default=None, max_length=20)
 
     blood_type: BloodType | None = None
-    allergies: list[str] = Field(default_factory=list)
+    allergies: list[AllergyDetails] = Field(default_factory=list)
+    # None means allergies were never reviewed; a date with an empty list means "no known allergies".
+    allergies_reviewed_at: datetime | None = None
     conditions: list[str] = Field(default_factory=list)
     status: PatientStatus = "active"
     last_visit_date: date | None = None
+
+    @field_validator(
+        "middle_name", "email", "phone", "address_line1", "address_line2", "city", "state", "postal_code",
+        mode="before",
+    )
+    @classmethod
+    def blank_to_none(cls, value: object) -> object:
+        """Forms send "" for empty inputs. Treat that as not provided, so "" doesn't fail email checks."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("phone")
+    @classmethod
+    def normalize_us_phone(cls, value: str | None) -> str | None:
+        """Accept common US formats, like (555) 555-0100 or 555.555.0100, and store +15555550100."""
+        if value is None:
+            return None
+        if re.search(r"[^\d\s().+-]", value):
+            raise ValueError("Phone number can only contain digits, spaces, and ( ) . - +")
+        match = US_PHONE_DIGITS.match(re.sub(r"\D", "", value))
+        if not match:
+            raise ValueError("Enter a 10-digit US phone number, like (555) 555-0100")
+        return "+1" + "".join(match.groups())
 
     @field_validator("date_of_birth")
     @classmethod
@@ -57,7 +115,7 @@ class PatientDetails(BaseModel):
             raise ValueError("Last visit date can't be in the future")
         return value
 
-    @field_validator("allergies", "conditions")
+    @field_validator("conditions")
     @classmethod
     def clean_list(cls, values: list[str]) -> list[str]:
         """Trim entries, drop blanks, and remove case-insensitive duplicates, keeping order."""
@@ -69,6 +127,26 @@ class PatientDetails(BaseModel):
                 seen.add(item.lower())
                 cleaned.append(item)
         return cleaned
+
+    @field_validator("allergies")
+    @classmethod
+    def unique_allergens(cls, allergies: list[AllergyDetails]) -> list[AllergyDetails]:
+        """Reject duplicates instead of dropping them, since each one can carry its own reactions."""
+        seen: set[str] = set()
+        for allergy in allergies:
+            key = allergy.allergen.lower()
+            if key in seen:
+                raise ValueError(f"{allergy.allergen} is listed more than once")
+            seen.add(key)
+        return allergies
+
+    @field_validator("allergies_reviewed_at")
+    @classmethod
+    def reviewed_not_in_future(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value > datetime.now(value.tzinfo):
+            raise ValueError("Allergy review date can't be in the future")
+        return value
+
 
 class Patient(PatientDetails):
     """Response model: the client fields plus what the server owns."""
