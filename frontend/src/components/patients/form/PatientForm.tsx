@@ -250,7 +250,7 @@ export function PatientForm({
         <Section title="Medical">
           <Field
             id="status"
-            label="Status"
+            label="Condition"
             error={errors.status?.message}
             className="sm:col-span-2"
           >

@@ -50,7 +50,12 @@ def _identity_paragraph(patient: Patient, name: str) -> str:
         if patient.last_visit_date
         else "No visits recorded yet."
     )
-    return f"{name} is {age}, with {blood}. Status: {patient.status}. {visit}"
+    condition = (
+        "Condition not yet assessed."
+        if patient.status == "undetermined"
+        else f"Condition: {patient.status}."
+    )
+    return f"{name} is {age}, with {blood}. {condition} {visit}"
 
 
 def _describe_allergy(allergy: AllergyDetails) -> str:

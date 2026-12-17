@@ -191,22 +191,22 @@ def test_list_blank_search_returns_everyone(client, create_patient):
 
 
 def test_list_filters_by_status(client, create_patient):
-    create_patient(first_name="Ari", status="active")
-    create_patient(first_name="Bo", status="discharged")
+    create_patient(first_name="Ari", status="good")
+    create_patient(first_name="Bo", status="critical")
 
-    response = client.get("/patients", params={"status": "discharged"})
+    response = client.get("/patients", params={"status": "critical"})
 
     assert _names(response) == ["Bo Kim"]
     assert response.json()["total"] == 1
 
 
 def test_list_combines_search_and_status(client, create_patient):
-    create_patient(first_name="Ari", status="active")
-    create_patient(first_name="Bo", status="discharged")
+    create_patient(first_name="Ari", status="good")
+    create_patient(first_name="Bo", status="critical")
     # A different email too, since the default one contains "kim".
-    create_patient(first_name="Cy", last_name="Lee", email="cy.lee@example.org", status="discharged")
+    create_patient(first_name="Cy", last_name="Lee", email="cy.lee@example.org", status="critical")
 
-    response = client.get("/patients", params={"search": "kim", "status": "discharged"})
+    response = client.get("/patients", params={"search": "kim", "status": "critical"})
 
     assert _names(response) == ["Bo Kim"]
 
@@ -219,16 +219,27 @@ def test_list_combines_search_and_status(client, create_patient):
         # Age ascending is youngest first.
         ("age", ["Bo Baker", "Cy Chen", "Ari Adams"]),
         ("-age", ["Ari Adams", "Cy Chen", "Bo Baker"]),
-        ("status", ["Cy Chen", "Ari Adams", "Bo Baker"]),
-        ("-status", ["Bo Baker", "Ari Adams", "Cy Chen"]),
+        # Status sorts by severity, most serious first, not alphabetically.
+        ("status", ["Bo Baker", "Cy Chen", "Ari Adams"]),
+        ("-status", ["Ari Adams", "Cy Chen", "Bo Baker"]),
     ],
 )
 def test_list_sorts(client, create_patient, sort, expected):
-    create_patient(first_name="Ari", last_name="Adams", date_of_birth="1950-01-01", status="discharged")
-    create_patient(first_name="Bo", last_name="Baker", date_of_birth="2010-01-01", status="inactive")
-    create_patient(first_name="Cy", last_name="Chen", date_of_birth="1990-01-01", status="active")
+    create_patient(first_name="Ari", last_name="Adams", date_of_birth="1950-01-01", status="good")
+    create_patient(first_name="Bo", last_name="Baker", date_of_birth="2010-01-01", status="critical")
+    create_patient(first_name="Cy", last_name="Chen", date_of_birth="1990-01-01", status="fair")
 
     assert _names(client.get("/patients", params={"sort": sort})) == expected
+
+
+def test_list_status_sort_puts_undetermined_last(client, create_patient):
+    """Sorting by status goes from critical to good, with not-yet-assessed patients last."""
+    for name, status in [("Ari", "undetermined"), ("Bo", "good"), ("Cy", "serious"), ("Di", "critical"), ("Ed", "fair")]:
+        create_patient(first_name=name, last_name="Kim", status=status)
+
+    assert _names(client.get("/patients", params={"sort": "status"})) == [
+        "Di Kim", "Cy Kim", "Ed Kim", "Bo Kim", "Ari Kim"
+    ]
 
 
 @pytest.mark.parametrize(

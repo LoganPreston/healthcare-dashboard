@@ -9,13 +9,17 @@
 export const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const
 export type BloodType = (typeof BLOOD_TYPES)[number]
 
-export const PATIENT_STATUSES = ['active', 'inactive', 'discharged'] as const
+/**
+ * The patient's condition, on the scale hospitals use for condition reports, most serious first.
+ * Undetermined means not yet assessed, and is the default for a new patient.
+ */
+export const PATIENT_STATUSES = ['critical', 'serious', 'fair', 'good', 'undetermined'] as const
 export type PatientStatus = (typeof PATIENT_STATUSES)[number]
 
 export type AllergyCriticality = 'low' | 'high' | 'unable_to_assess'
 export type ReactionSeverity = 'mild' | 'moderate' | 'severe'
 
-/** Sort keys for GET /patients. A leading '-' sorts descending. */
+/** Sort keys for GET /patients. A leading '-' sorts descending. 'status' puts critical first. */
 export const PATIENT_SORTS = [
   'name',
   '-name',

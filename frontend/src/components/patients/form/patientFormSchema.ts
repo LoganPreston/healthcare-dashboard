@@ -167,7 +167,8 @@ export function toFormValues(patient?: Patient): PatientFormValues {
     city: patient?.city ?? '',
     state: patient?.state ?? '',
     postal_code: patient?.postal_code ?? '',
-    status: patient?.status ?? 'active',
+    // Not assessed yet, until someone sets it.
+    status: patient?.status ?? 'undetermined',
     blood_type: patient?.blood_type ?? '',
     last_visit_date: patient?.last_visit_date ?? '',
     conditions: patient?.conditions ?? [],

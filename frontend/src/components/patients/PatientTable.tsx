@@ -66,7 +66,7 @@ export function PatientTable({ patients, sort, onSortChange }: PatientTableProps
           <SortableHead field="name" label="Name" {...headProps} />
           <SortableHead field="age" label="Age" className="w-24" {...headProps} />
           <SortableHead field="last_visit" label="Last visit" className="w-40" {...headProps} />
-          <SortableHead field="status" label="Status" className="w-36" {...headProps} />
+          <SortableHead field="status" label="Condition" className="w-36" {...headProps} />
         </TableRow>
       </TableHeader>
       <TableBody>

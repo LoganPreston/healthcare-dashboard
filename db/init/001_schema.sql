@@ -16,8 +16,9 @@ CREATE TABLE patients (
     postal_code            TEXT,
     blood_type             TEXT CHECK (blood_type IN ('A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-')),
     conditions             TEXT[] NOT NULL DEFAULT '{}',
-    status                 TEXT NOT NULL DEFAULT 'active'
-                           CHECK (status IN ('active', 'inactive', 'discharged')),
+    -- Condition, on the scale hospitals use for condition reports. Undetermined: not yet assessed.
+    status                 TEXT NOT NULL DEFAULT 'undetermined'
+                           CHECK (status IN ('critical', 'serious', 'fair', 'good', 'undetermined')),
     last_visit_date        DATE,
     -- NULL: never reviewed. Set with no allergy rows: no known allergies.
     allergies_reviewed_at  TIMESTAMPTZ,

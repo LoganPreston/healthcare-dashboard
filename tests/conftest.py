@@ -77,7 +77,7 @@ def patient_body(**overrides: Any) -> dict[str, Any]:
         "phone": "(800) 555-0100",
         "blood_type": "O+",
         "conditions": ["Hypertension"],
-        "status": "active",
+        "status": "good",
         "last_visit_date": "2026-11-02",
         "allergies_reviewed_at": "2026-10-01T15:00:00Z",
         "allergies": [

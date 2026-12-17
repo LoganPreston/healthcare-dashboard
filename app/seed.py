@@ -30,7 +30,10 @@ SEED_LOCK_ID = 7_215_001
 BLOOD_TYPE_WEIGHTS = {
     "O+": 37, "A+": 36, "B+": 9, "O-": 7, "A-": 6, "AB+": 3, "B-": 2, "AB-": 1,
 }
-STATUS_WEIGHTS = {"active": 75, "inactive": 15, "discharged": 10}
+# Condition for patients who have been seen. Never-seen patients are "undetermined".
+STATUS_WEIGHTS = {"good": 65, "fair": 20, "serious": 10, "critical": 5}
+# How recently each condition was last seen, in days. Sicker patients were seen more recently.
+LAST_VISIT_WITHIN_DAYS = {"critical": 30, "serious": 30, "fair": 90, "good": 540}
 
 # Common chronic conditions, with the youngest age at which each is plausible.
 CONDITIONS_MIN_AGE = {
@@ -103,14 +106,14 @@ def _fake_patient(fake: Faker, rng: random.Random, index: int, today: date) -> t
     # Registered sometime in the last eight years, but not before birth.
     registered = _date_between(rng, max(dob, today - timedelta(days=365 * 8)), today)
 
-    status = _weighted(rng, STATUS_WEIGHTS)
     if rng.random() < 0.05:
-        last_visit = None  # Registered, not yet seen.
-    elif status == "active":
-        last_visit = _date_between(rng, max(registered, today - timedelta(days=365)), today)
+        # Registered, not yet seen, so not yet assessed.
+        status = "undetermined"
+        last_visit = None
     else:
-        # Not seen in six months, unless they registered more recently than that.
-        last_visit = _date_between(rng, registered, max(registered, today - timedelta(days=180)))
+        status = _weighted(rng, STATUS_WEIGHTS)
+        window = timedelta(days=LAST_VISIT_WITHIN_DAYS[status])
+        last_visit = _date_between(rng, max(registered, today - window), today)
 
     # Older patients tend to have more chronic conditions.
     eligible = [name for name, min_age in CONDITIONS_MIN_AGE.items() if age >= min_age]

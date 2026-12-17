@@ -4,12 +4,14 @@ import { STATUS_LABELS } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 export const STATUS_DOT_COLORS: Record<PatientStatus, string> = {
-  active: 'bg-emerald-500',
-  inactive: 'bg-amber-500',
-  discharged: 'bg-muted-foreground/50',
+  critical: 'bg-red-600',
+  serious: 'bg-orange-500',
+  fair: 'bg-amber-400',
+  good: 'bg-emerald-500',
+  undetermined: 'bg-muted-foreground/50',
 }
 
-/** The status as a label with a colored dot. The text carries the meaning; color only helps scanning. */
+/** The condition as a label with a colored dot. The text carries the meaning; color only helps scanning. */
 export function StatusBadge({ status }: { status: PatientStatus }) {
   return (
     <Badge variant="outline" className="gap-1.5 font-normal">

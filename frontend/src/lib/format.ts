@@ -51,7 +51,9 @@ export function fullName(
 }
 
 export const STATUS_LABELS: Record<PatientStatus, string> = {
-  active: 'Active',
-  inactive: 'Inactive',
-  discharged: 'Discharged',
+  critical: 'Critical',
+  serious: 'Serious',
+  fair: 'Fair',
+  good: 'Good',
+  undetermined: 'Undetermined',
 }

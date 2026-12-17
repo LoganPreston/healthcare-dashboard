@@ -32,7 +32,8 @@ const SORT_OPTIONS: { value: PatientSort; label: string }[] = [
   { value: '-age', label: 'Oldest first' },
   { value: '-last_visit', label: 'Most recent visit' },
   { value: 'last_visit', label: 'Least recent visit' },
-  { value: 'status', label: 'Status' },
+  { value: 'status', label: 'Most serious first' },
+  { value: '-status', label: 'Least serious first' },
 ]
 
 export function PatientList() {
@@ -75,11 +76,11 @@ export function PatientList() {
               update({ status: value === ALL_STATUSES ? undefined : (value as PatientStatus) })
             }
           >
-            <SelectTrigger className="w-full sm:w-40" aria-label="Filter by status">
+            <SelectTrigger className="w-full sm:w-40" aria-label="Filter by condition">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL_STATUSES}>All statuses</SelectItem>
+              <SelectItem value={ALL_STATUSES}>All conditions</SelectItem>
               {PATIENT_STATUSES.map((status) => (
                 <SelectItem key={status} value={status}>
                   {STATUS_LABELS[status]}

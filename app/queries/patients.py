@@ -15,6 +15,11 @@ from app.models import Patient, PatientDetails, PatientPage, PatientStatus
 PatientSort = Literal[
     "name", "-name", "age", "-age", "last_visit", "-last_visit", "status", "-status"
 ]
+# Rank conditions from most to least serious, so sorting by status works as a triage order.
+_SEVERITY = sql.SQL(
+    "CASE p.status WHEN 'critical' THEN 0 WHEN 'serious' THEN 1 WHEN 'fair' THEN 2"
+    " WHEN 'good' THEN 3 ELSE 4 END"
+)
 _ORDER_BY: dict[str, sql.Composable] = {
     "name": sql.SQL("p.last_name, p.first_name, p.id"),
     "-name": sql.SQL("p.last_name DESC, p.first_name DESC, p.id"),
@@ -24,8 +29,9 @@ _ORDER_BY: dict[str, sql.Composable] = {
     # Patients who were never seen go last in both directions.
     "last_visit": sql.SQL("p.last_visit_date NULLS LAST, p.id"),
     "-last_visit": sql.SQL("p.last_visit_date DESC NULLS LAST, p.id"),
-    "status": sql.SQL("p.status, p.last_name, p.first_name, p.id"),
-    "-status": sql.SQL("p.status DESC, p.last_name, p.first_name, p.id"),
+    # Condition by severity, not alphabetically: "status" puts critical first.
+    "status": sql.SQL("{severity}, p.last_name, p.first_name, p.id").format(severity=_SEVERITY),
+    "-status": sql.SQL("{severity} DESC, p.last_name, p.first_name, p.id").format(severity=_SEVERITY),
 }
 
 # Every patient column, plus allergies built into nested JSON by Postgres. psycopg turns

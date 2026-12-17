@@ -7,7 +7,9 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, comp
 from pydantic_core import PydanticCustomError
 
 BloodType = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
-PatientStatus = Literal["active", "inactive", "discharged"]
+# The patient's condition, on the scale hospitals use for condition reports, most serious first.
+# Undetermined means not yet assessed, and is the default for a new patient.
+PatientStatus = Literal["critical", "serious", "fair", "good", "undetermined"]
 # Criticality: how dangerous future exposure might be. Severity: how bad one reaction was.
 AllergyCriticality = Literal["low", "high", "unable_to_assess"]
 ReactionSeverity = Literal["mild", "moderate", "severe"]
@@ -72,7 +74,7 @@ class PatientDetails(BaseModel):
     # None means allergies were never reviewed; a date with an empty list means "no known allergies".
     allergies_reviewed_at: datetime | None = None
     conditions: list[str] = Field(default_factory=list)
-    status: PatientStatus = "active"
+    status: PatientStatus = "undetermined"
     last_visit_date: date | None = None
 
     @field_validator(
