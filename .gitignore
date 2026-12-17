@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Env - allow the example through
+.env
+.env.*
+!.env.example   
+
+# Editors and OS
+.vscode/
+.DS_Store
