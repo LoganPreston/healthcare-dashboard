@@ -143,6 +143,11 @@ Both images use multi-stage builds. The API image installs locked dependencies w
 
 nginx also forwards `/api` to the API, the same way Vite does in development, so the browser only talks to one origin and no CORS setup is needed. Health checks order startup: Postgres, then the API, which seeds on first start, then the frontend.
 
+## Stretch goals
+
+- **Search and filters in the URL:** the patient list keeps its search, condition filter, sort, and page in the query string. A refresh keeps the view, the Back button steps through changes, and a link like `/patients?status=critical&sort=-last_visit` opens the same view for someone else.
+- **Tests:** the backend has 66 pytest tests covering the patient and note endpoints, including validation, search, filtering, sorting, paging, and error responses, plus the summary builder. They run against a separate test database. To run them, see [Tests and checks](#tests-and-checks).
+
 ## Trade-offs and next steps
 
 Things I'd do next, roughly in priority order:
