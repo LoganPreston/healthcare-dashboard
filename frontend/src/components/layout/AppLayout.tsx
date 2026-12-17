@@ -1,7 +1,9 @@
+import { MenuIcon } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 
 import { useHealth } from '@/api/health'
+import { Button } from '@/components/ui/button'
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', end: true },
@@ -11,7 +13,9 @@ const NAV_ITEMS = [
 function navClass({ isActive }: { isActive: boolean }) {
   return [
     'block rounded-md px-3 py-2 text-sm font-medium transition-colors',
-    isActive ? 'bg-sky-50 text-sky-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+    isActive
+      ? 'bg-accent text-accent-foreground'
+      : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
   ].join(' ')
 }
 
@@ -19,9 +23,13 @@ function ApiStatus() {
   const { data, isError, isPending } = useHealth()
   const ok = data?.status === 'ok'
   const label = isPending ? 'Checking API' : ok && !isError ? 'API online' : 'API offline'
-  const dot = isPending ? 'bg-slate-300' : ok && !isError ? 'bg-emerald-500' : 'bg-rose-500'
+  const dot = isPending
+    ? 'bg-muted-foreground/40'
+    : ok && !isError
+      ? 'bg-emerald-500'
+      : 'bg-rose-500'
   return (
-    <span className="flex items-center gap-2 text-xs text-slate-500" role="status">
+    <span className="text-muted-foreground flex items-center gap-2 text-xs" role="status">
       <span className={`size-2 rounded-full ${dot}`} aria-hidden />
       {label}
     </span>
@@ -33,20 +41,19 @@ export function AppLayout() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4">
-        <button
-          type="button"
-          className="rounded-md p-2 text-slate-600 hover:bg-slate-100 md:hidden"
+      <header className="bg-background sticky top-0 z-30 flex h-14 items-center gap-3 border-b px-4">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="md:hidden"
           aria-label="Toggle navigation"
           aria-expanded={sidebarOpen}
           aria-controls="sidebar"
           onClick={() => setSidebarOpen((open) => !open)}
         >
-          <svg viewBox="0 0 20 20" fill="currentColor" className="size-5" aria-hidden>
-            <path d="M3 5h14v2H3zM3 9h14v2H3zM3 13h14v2H3z" />
-          </svg>
-        </button>
-        <NavLink to="/" className="font-semibold text-slate-900">
+          <MenuIcon aria-hidden />
+        </Button>
+        <NavLink to="/" className="font-semibold">
           Healthcare Dashboard
         </NavLink>
         <nav className="ml-6 hidden gap-1 sm:flex" aria-label="Primary">
@@ -65,7 +72,7 @@ export function AppLayout() {
         {/* Below md, the sidebar is an overlay drawer; at md and up it's a fixed column. */}
         {sidebarOpen && (
           <div
-            className="fixed inset-0 z-20 bg-slate-900/30 md:hidden"
+            className="fixed inset-0 z-20 bg-black/30 md:hidden"
             onClick={() => setSidebarOpen(false)}
             aria-hidden
           />
@@ -73,7 +80,7 @@ export function AppLayout() {
         <aside
           id="sidebar"
           className={[
-            'fixed inset-y-0 left-0 z-20 w-60 border-r border-slate-200 bg-white pt-16 transition-transform md:static md:translate-x-0 md:pt-4',
+            'bg-background fixed inset-y-0 left-0 z-20 w-60 border-r pt-16 transition-transform md:static md:translate-x-0 md:pt-4',
             sidebarOpen ? 'translate-x-0' : '-translate-x-full',
           ].join(' ')}
         >
