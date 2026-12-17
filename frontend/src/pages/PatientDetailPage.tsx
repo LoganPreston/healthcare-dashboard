@@ -3,7 +3,9 @@ import { Link, useParams } from 'react-router'
 
 import { ApiError } from '@/api/client'
 import { usePatient } from '@/api/patients'
+import { PatientNotes } from '@/components/notes/PatientNotes'
 import { PatientProfile } from '@/components/patients/PatientProfile'
+import { PatientSummaryCard } from '@/components/patients/PatientSummaryCard'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { fullName } from '@/lib/format'
@@ -47,6 +49,8 @@ export function PatientDetailPage() {
           {/* React 19 moves a <title> rendered anywhere into the document head. */}
           <title>{`${fullName(patient)} · Patients`}</title>
           <PatientProfile patient={patient} />
+          <PatientSummaryCard patientId={patient.id} />
+          <PatientNotes patientId={patient.id} />
         </>
       )}
     </div>
